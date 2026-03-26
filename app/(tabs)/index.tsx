@@ -1,98 +1,171 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import useFetch from '@/hooks/useFetch';
+import { TodoType, useTodo } from '@/store';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+const URL = `https://jsonplaceholder.typicode.com/todos`
+type FilterType = 'completed'
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  const [searchQuery, setSearchQuery] = useState('')
+  const [filters, setFilters] = useState<FilterType[]>([])
+  const todos = useTodo((state) => state.todos)
+  const setTodos = useTodo((state) => state.setTodos)
+  const updateStatus = useTodo((state) => state.updateStatus)
+
+  const { loading, data: urlData, error } = useFetch(URL)
+
+  useEffect(() => {
+    if(urlData?.length) {
+      setTodos(urlData)
+    }
+  }, [urlData])
+
+  const handleSetStatus = (item: TodoType) => {
+    updateStatus(item.id, !item.completed)
+  }
+
+  const handleSetFilter = (val: FilterType) => {
+    if(!filters.includes(val)) {
+      setFilters((prev) => [...prev, val])
+    } else {
+      setFilters((prev) => prev.filter((item) => item !== val))
+    }
+  }
+
+  const getFilteredTodos = useMemo(() => {
+    return todos?.filter(
+      (item: TodoType) => filters.every(
+        (filter) => item[filter] === true) && item.title.toLowerCase().includes(searchQuery.toLowerCase()))
+  }, [filters, todos, searchQuery]) 
+
+  return (
+    <SafeAreaView style={{ flex: 1 }}>
+      <View style={styles.mainContainer}>
+        <ThemedText style={styles.title}>TASK FEED</ThemedText>
+
+        <ThemedText style={styles.subTitle}>Tasks</ThemedText>
+        <TextInput
+          placeholder="Search..." 
+          style={styles.searchInput}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
+
+        {loading && <ActivityIndicator size="large" />}
+        {error && <ThemedText>Some error occurred - {error}</ThemedText>}
+
+        {todos?.length && <View style={styles.filterContainer}>
+          <ThemedText style={{ fontWeight: 'bold' }}>Filters: </ThemedText>
+          <TouchableOpacity
+          style={[styles.filterItem]}
+            onPress={() => handleSetFilter('completed')}
+          >
+            <ThemedText style={{ backgroundColor: filters.includes('completed') ? 'oklch(70.4% 0.14 182.503)' : ''  }}
+              >Completed</ThemedText>
+          </TouchableOpacity>
+        </View>}
+
+        <FlatList
+          data={getFilteredTodos}
+          keyExtractor={(item) => item.id.toString()}
+          numColumns={2}
+          columnWrapperStyle={styles.row}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={styles.card}
+              onPress={() => handleSetStatus(item)}
+              activeOpacity={0.7}
+              key={item.id}
+            >
+              {item.completed && (
+                <ThemedText style={styles.icon}>✅ </ThemedText>
+              )}
+              <Text style={styles.ThemedText}>
+                {item.title}
+              </Text>
+            </TouchableOpacity>
+          )}
+        />
+
+      </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
+  mainContainer: {
+    flexDirection: 'column',
+    justifyContent: 'center',
     alignItems: 'center',
     gap: 8,
+    flex: 1,
+    width: '100%'
   },
-  stepContainer: {
-    gap: 8,
+  title: {
+    fontSize: 30,
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  subTitle: {
+    marginTop: 10,
+    fontWeight: 'bold',
+  },
+  searchInput: {
     marginBottom: 8,
+    borderColor: '#e5e7eb',
+    borderWidth: 1,
+    borderRadius: 6,
+    width: 300,
+    color: '#eee'
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  filterContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginVertical: 8
+  },
+  filterItem: {
+    fontSize: 12,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    borderRadius: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 12
+  },
+  row: {
+    gap: 12,
+    marginBottom: 12,
+    width: 320,
+    flex: 1
+  },
+  card: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    minHeight: 100,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+  },
+  icon: {
+    width: 25,
+    height: 25,
+    resizeMode: 'contain',
+  },
+  ThemedText: {
+    textTransform: 'capitalize',
+    flexShrink: 1,
   },
 });
